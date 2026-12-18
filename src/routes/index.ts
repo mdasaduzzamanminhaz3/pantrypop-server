@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { ProductRouters } from '../modules/products/product.route.js';
 import { CartRouters } from '../modules/cart/cart.route.js';
+import { OrderRouters } from '../modules/orders/order.route.js';
 const router = Router();
 
 const moduleRoutes = [
@@ -11,6 +12,10 @@ const moduleRoutes = [
   {
     path: '/cart',
     route: CartRouters,
+  },
+  {
+    path: '/orders',
+    route: OrderRouters,
   },
 ];
 
