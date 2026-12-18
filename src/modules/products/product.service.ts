@@ -20,54 +20,52 @@ const createProduct = async (payload: Partial<IProduct>) => {
   return await Product.create(payload);
 };
 
-const getAllProducts = async (query: ProductQueryParams) => {
-  const filter: QueryFilter<IProduct> = {};
+const getAllProducts = async (query: Record<string, unknown>) => {
+  const page = Math.max(Number(query.page) || 1, 1);
+  const limit = Math.min(Math.max(Number(query.limit) || 10, 1), 50);
+  const skip = (page - 1) * limit;
 
-  if (query.search) {
+  const filter: Record<string, unknown> = {};
+
+  if (typeof query.search === 'string' && query.search.trim()) {
+    const regex = new RegExp(query.search.trim(), 'i');
     filter.$or = [
-      { name: { $regex: query.search, $options: 'i' } },
-      { category: { $regex: query.search, $options: 'i' } },
-      { storeName: { $regex: query.search, $options: 'i' } },
+      { name: regex },
+      { description: regex },
+      { storeName: regex },
     ];
   }
 
-  if (query.category && query.category !== 'all') {
-    filter.category = { $regex: `^${query.category}$`, $options: 'i' };
+  if (typeof query.category === 'string' && query.category.trim()) {
+    filter.category = query.category.trim();
   }
 
-  if (query.storeName) {
-    filter.storeName = { $regex: query.storeName, $options: 'i' };
+  if (typeof query.storeName === 'string' && query.storeName.trim()) {
+    filter.storeName = query.storeName.trim();
   }
 
-  if (query.minPrice || query.maxPrice) {
-    filter.price = {};
-    if (query.minPrice) filter.price.$gte = Number(query.minPrice);
-    if (query.maxPrice) filter.price.$lte = Number(query.maxPrice);
+  if (query.minPrice !== undefined || query.maxPrice !== undefined) {
+    const priceFilter: Record<string, number> = {};
+    if (query.minPrice !== undefined && !Number.isNaN(Number(query.minPrice))) {
+      priceFilter.$gte = Number(query.minPrice);
+    }
+    if (query.maxPrice !== undefined && !Number.isNaN(Number(query.maxPrice))) {
+      priceFilter.$lte = Number(query.maxPrice);
+    }
+    if (Object.keys(priceFilter).length > 0) {
+      filter.price = priceFilter;
+    }
   }
 
-  if (query.inStock === 'true') {
-    filter.stock = { $gt: 0 };
-  }
-
-  if (query.isFeatured === 'true') {
-    filter.isFeatured = true;
-  }
-
-  if (query.specialOffer === 'true') {
-    filter.discountPrice = { $gt: 0 };
-  }
-
-  // Sorting
-  let sort: Record<string, SortOrder> = { createdAt: -1 };
-  if (query.sortBy === 'price_asc') sort = { price: 1 };
-  if (query.sortBy === 'price_desc') sort = { price: -1 };
-  if (query.sortBy === 'newest') sort = { createdAt: -1 };
-  if (query.sortBy === 'name_asc') sort = { name: 1 };
-
-  // Pagination
-  const page = Math.max(1, Number(query.page) || 1);
-  const limit = Math.max(1, Math.min(50, Number(query.limit) || 12));
-  const skip = (page - 1) * limit;
+  const sortMap: Record<string, Record<string, 1 | -1>> = {
+    price_asc: { price: 1 },
+    price_desc: { price: -1 },
+    newest: { createdAt: -1 },
+  };
+  const sort =
+    typeof query.sort === 'string' && sortMap[query.sort]
+      ? sortMap[query.sort]
+      : { createdAt: -1 };
 
   const [products, total] = await Promise.all([
     Product.find(filter).sort(sort).skip(skip).limit(limit),
@@ -80,10 +78,11 @@ const getAllProducts = async (query: ProductQueryParams) => {
       page,
       limit,
       total,
-      totalPages: Math.ceil(total / limit),
+      totalPages: Math.ceil(total / limit) || 1,
     },
   };
 };
+
 
 const getProductById = async (id: string) => {
   return await Product.findById(id);
