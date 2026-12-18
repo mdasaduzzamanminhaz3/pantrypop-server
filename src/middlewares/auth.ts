@@ -51,7 +51,7 @@ export const requireAuth = (...allowedRoles: UserRole[]) => {
       if (allowedRoles.length > 0 && !allowedRoles.includes(role)) {
         return res.status(403).json({
           success: false,
-          message: 'Forbidden: You do not have permission for this action',
+          message: 'Forbidden: Insufficient role permissions',
         });
       }
 

@@ -10,7 +10,21 @@ const getSingleParam = (value: string | string[] | undefined): string => {
 
 const createProduct = async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const product = await ProductService.createProduct(req.body);
+    const user = req.user;
+    if (!user) {
+      res.status(401).json({
+        success: false,
+        message: 'Unauthorized',
+      });
+      return;
+    }
+
+    const payload = {
+      ...req.body,
+      createdBy: user.id,
+    };
+
+    const product = await ProductService.createProduct(payload);
     res.status(201).json({
       success: true,
       message: 'Product created successfully',
@@ -58,19 +72,38 @@ const getProductById = async (req: Request, res: Response, next: NextFunction) =
 
 const updateProduct = async (req: Request, res: Response, next: NextFunction) => {
   try {
+    const user = req.user;
+    if (!user) {
+      res.status(401).json({
+        success: false,
+        message: 'Unauthorized',
+      });
+      return;
+    }
+
     const id = getSingleParam(req.params.id);
-    const product = await ProductService.updateProduct(id, req.body);
-    if (!product) {
+    const result = await ProductService.updateProduct(id, req.body, user);
+
+    if (result === 'FORBIDDEN') {
+      res.status(403).json({
+        success: false,
+        message: 'Forbidden: You can only update products from your own store',
+      });
+      return;
+    }
+
+    if (!result) {
       res.status(404).json({
         success: false,
         message: 'Product not found',
       });
       return;
     }
+
     res.status(200).json({
       success: true,
       message: 'Product updated successfully',
-      data: product,
+      data: result,
     });
   } catch (error) {
     next(error);
@@ -79,19 +112,38 @@ const updateProduct = async (req: Request, res: Response, next: NextFunction) =>
 
 const deleteProduct = async (req: Request, res: Response, next: NextFunction) => {
   try {
+    const user = req.user;
+    if (!user) {
+      res.status(401).json({
+        success: false,
+        message: 'Unauthorized',
+      });
+      return;
+    }
+
     const id = getSingleParam(req.params.id);
-    const product = await ProductService.deleteProduct(id);
-    if (!product) {
+    const result = await ProductService.deleteProduct(id, user);
+
+    if (result === 'FORBIDDEN') {
+      res.status(403).json({
+        success: false,
+        message: 'Forbidden: You can only delete products from your own store',
+      });
+      return;
+    }
+
+    if (!result) {
       res.status(404).json({
         success: false,
         message: 'Product not found',
       });
       return;
     }
+
     res.status(200).json({
       success: true,
       message: 'Product deleted successfully',
-      data: product,
+      data: result,
     });
   } catch (error) {
     next(error);
