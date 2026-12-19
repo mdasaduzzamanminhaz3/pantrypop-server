@@ -18,27 +18,35 @@ declare global {
 }
 
 export const requireAuth = (...allowedRoles: UserRole[]) => {
-  return async (req: Request, res: Response, next: NextFunction) => {
+  return async (
+    req: Request,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> => {
     try {
       const session = await auth.api.getSession({
         headers: fromNodeHeaders(req.headers),
       });
 
       if (!session?.user) {
-        return res.status(401).json({
+        res.status(401).json({
           success: false,
           message: 'Unauthorized: Please login first',
         });
+        return;
       }
 
-      const role = ((session.user as { role?: string }).role ?? 'customer') as UserRole;
-      const isActive = (session.user as { isActive?: boolean }).isActive ?? true;
+      const role = ((session.user as { role?: string }).role ??
+        'customer') as UserRole;
+      const isActive =
+        (session.user as { isActive?: boolean }).isActive ?? true;
 
       if (!isActive) {
-        return res.status(403).json({
+        res.status(403).json({
           success: false,
           message: 'Forbidden: Your account has been deactivated by admin',
         });
+        return;
       }
 
       req.user = {
@@ -49,15 +57,16 @@ export const requireAuth = (...allowedRoles: UserRole[]) => {
       };
 
       if (allowedRoles.length > 0 && !allowedRoles.includes(role)) {
-        return res.status(403).json({
+        res.status(403).json({
           success: false,
           message: 'Forbidden: Insufficient role permissions',
         });
+        return;
       }
 
       next();
     } catch {
-      return res.status(401).json({
+      res.status(401).json({
         success: false,
         message: 'Unauthorized: Session verification failed',
       });

@@ -40,9 +40,6 @@ router.patch(
   requireAuth('customer', 'admin'),
   OrderController.mockPayment
 );
-router.post('/test-checkout', (_req, res) => {
-  res.status(200).json({ ok: true });
-});
 
 export const OrderRouters = router;
 export default router;

@@ -1,5 +1,5 @@
+import mongoose, { Types } from 'mongoose';
 import crypto from 'crypto';
-import { Types } from 'mongoose';
 import { Cart } from '../cart/cart.model.js';
 import { Product } from '../products/product.model.js';
 import {
@@ -22,6 +22,71 @@ interface CheckoutPayload {
 }
 
 const DELIVERY_CHARGE = 60;
+
+const attachUserDetails = async (orders: any[]) => {
+  if (!orders.length || !mongoose.connection.db) return orders;
+
+  const userIds = new Set<string>();
+  orders.forEach((order) => {
+    if (order.userId) userIds.add(String(order.userId));
+    order.items?.forEach((item: any) => {
+      if (item.storeOwnerId && item.storeOwnerId !== 'undefined') {
+        userIds.add(String(item.storeOwnerId));
+      }
+    });
+  });
+
+  if (userIds.size === 0) return orders;
+
+  const idList = Array.from(userIds);
+  const objectIds = idList
+    .filter((id) => Types.ObjectId.isValid(id))
+    .map((id) => new Types.ObjectId(id));
+
+  const users = await mongoose.connection.db
+    .collection('users')
+    .find({
+      $or: [
+        { id: { $in: idList } },
+        ...(objectIds.length ? [{ _id: { $in: objectIds } }] : []),
+      ],
+    })
+    .project({ name: 1, email: 1, role: 1, id: 1 })
+    .toArray();
+
+  const userMap = new Map<
+    string,
+    { id: string; name: string; email: string; role?: string }
+  >();
+  users.forEach((u: any) => {
+    const keyById = u.id ? String(u.id) : null;
+    const keyByOid = u._id ? String(u._id) : null;
+    const normalized = {
+      id: keyById ?? keyByOid ?? '',
+      name: u.name,
+      email: u.email,
+      role: u.role,
+    };
+    if (keyById) userMap.set(keyById, normalized);
+    if (keyByOid) userMap.set(keyByOid, normalized);
+  });
+
+  return orders.map((order) => {
+    const plain =
+      typeof order.toObject === 'function' ? order.toObject() : order;
+    return {
+      ...plain,
+      customer: userMap.get(String(plain.userId)) || null,
+      items: plain.items.map((item: any) => ({
+        ...item,
+        storeOwner: item.storeOwnerId
+          ? userMap.get(String(item.storeOwnerId)) || null
+          : null,
+      })),
+    };
+  });
+};
+
 
 const createOrderFromCart = async (
   userId: string,
@@ -51,6 +116,9 @@ const createOrderFromCart = async (
     const lineTotal = unitPrice * cartItem.quantity;
     subtotal += lineTotal;
 
+    const rawOwnerId = product.createdBy ?? product.storeId ?? null;
+    const storeOwnerId = rawOwnerId ? String(rawOwnerId) : '';
+
     orderItems.push({
       product: product._id,
       name: product.name,
@@ -58,7 +126,7 @@ const createOrderFromCart = async (
       unitPrice,
       quantity: cartItem.quantity,
       lineTotal,
-      storeOwnerId: String(product.createdBy),
+      storeOwnerId,
     });
   }
 
@@ -96,14 +164,15 @@ const createOrderFromCart = async (
 };
 
 const getMyOrders = async (userId: string) => {
-  return Order.find({ userId }).sort({ createdAt: -1 });
+  const orders = await Order.find({ userId }).sort({ createdAt: -1 });
+  return attachUserDetails(orders);
 };
 
 const getAllOrders = async (user: AuthUser) => {
-  if (user.role === 'admin') {
-    return Order.find().sort({ createdAt: -1 });
-  }
-  return Order.find({ 'items.storeOwnerId': user.id }).sort({ createdAt: -1 });
+  const query =
+    user.role === 'admin' ? {} : { 'items.storeOwnerId': user.id };
+  const orders = await Order.find(query).sort({ createdAt: -1 });
+  return attachUserDetails(orders);
 };
 
 const getOrderById = async (orderId: string, user: AuthUser) => {
@@ -125,7 +194,8 @@ const getOrderById = async (orderId: string, user: AuthUser) => {
     throw new Error('FORBIDDEN');
   }
 
-  return order;
+  const [enriched] = await attachUserDetails([order]);
+  return enriched;
 };
 
 const updateOrderStatus = async (

@@ -1,5 +1,4 @@
-
-import { SortOrder,QueryFilter } from 'mongoose';
+import { SortOrder } from 'mongoose';
 import { IProduct, Product } from './product.model.js';
 
 interface ProductQueryParams {
@@ -16,11 +15,16 @@ interface ProductQueryParams {
   limit?: string;
 }
 
+interface RequestUser {
+  id: string;
+  role?: string;
+}
+
 const createProduct = async (payload: Partial<IProduct>) => {
   return await Product.create(payload);
 };
 
-const getAllProducts = async (query: Record<string, unknown>) => {
+const getAllProducts = async (query: Record<string, unknown> & ProductQueryParams) => {
   const page = Math.max(Number(query.page) || 1, 1);
   const limit = Math.min(Math.max(Number(query.limit) || 10, 1), 50);
   const skip = (page - 1) * limit;
@@ -57,15 +61,15 @@ const getAllProducts = async (query: Record<string, unknown>) => {
     }
   }
 
-  const sortMap: Record<string, Record<string, 1 | -1>> = {
+  const sortMap: Record<string, Record<string, SortOrder>> = {
     price_asc: { price: 1 },
     price_desc: { price: -1 },
     newest: { createdAt: -1 },
   };
-  const sort =
-    typeof query.sort === 'string' && sortMap[query.sort]
-      ? sortMap[query.sort]
-      : { createdAt: -1 };
+
+  const sortKey = typeof query.sort === 'string' ? query.sort : query.sortBy;
+  const sort: Record<string, SortOrder> =
+    sortKey && sortMap[sortKey] ? sortMap[sortKey] : { createdAt: -1 };
 
   const [products, total] = await Promise.all([
     Product.find(filter).sort(sort).skip(skip).limit(limit),
@@ -83,19 +87,36 @@ const getAllProducts = async (query: Record<string, unknown>) => {
   };
 };
 
-
 const getProductById = async (id: string) => {
   return await Product.findById(id);
 };
 
-const updateProduct = async (id: string, payload: Partial<IProduct>) => {
+const updateProduct = async (
+  id: string,
+  payload: Partial<IProduct>,
+  user: RequestUser
+) => {
+  const existing = await Product.findById(id);
+  if (!existing) return null;
+
+  if (user.role !== 'admin' && existing.createdBy !== user.id) {
+    return 'FORBIDDEN';
+  }
+
   return await Product.findByIdAndUpdate(id, payload, {
     new: true,
     runValidators: true,
   });
 };
 
-const deleteProduct = async (id: string) => {
+const deleteProduct = async (id: string, user: RequestUser) => {
+  const existing = await Product.findById(id);
+  if (!existing) return null;
+
+  if (user.role !== 'admin' && existing.createdBy !== user.id) {
+    return 'FORBIDDEN';
+  }
+
   return await Product.findByIdAndDelete(id);
 };
 

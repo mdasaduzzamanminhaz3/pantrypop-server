@@ -11,6 +11,7 @@ export interface IProduct extends Document {
   image: string;
   storeName: string;
   storeId?: mongoose.Types.ObjectId | null;
+   createdBy: string;
   isFeatured: boolean;
   createdAt: Date;
   updatedAt: Date;
@@ -28,6 +29,7 @@ const productSchema = new Schema<IProduct>(
     image: { type: String, required: true },
     storeName: { type: String, required: true, trim: true },
     storeId: { type: Schema.Types.ObjectId, ref: 'Store', default: null },
+    createdBy: { type: String, required: true, index: true },
     isFeatured: { type: Boolean, default: false },
   },
   { timestamps: true }
