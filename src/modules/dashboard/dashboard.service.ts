@@ -18,7 +18,6 @@ const getAdminOverview = async () => {
     storeStats,
     orderStats,
   ] = await Promise.all([
-    // ১. Users কালেকশন থেকে Customer ও Store Manager কাউন্ট (Aggregation)
     usersCol
       .aggregate([
         {
@@ -30,17 +29,14 @@ const getAdminOverview = async () => {
       ])
       .toArray(),
 
-    // ২. মোট Products
     Product.countDocuments(),
 
-    // ৩. ইউনিক Store সংখ্যা (Product মডেলে storeName থাকলে)
     Product.aggregate([
       { $match: { storeName: { $exists: true, $ne: '' } } },
       { $group: { _id: '$storeName' } },
       { $count: 'totalStores' },
     ]),
 
-    // ৪. Orders কালেকশন থেকে অর্ডার স্ট্যাটস ও Revenue (Aggregation)
     Order.aggregate([
       {
         $group: {
@@ -105,7 +101,7 @@ const getAdminTransactions = async (paymentStatus?: string) => {
 
   if (orders.length === 0) return [];
 
-  // Customer নাম/ইমেইল দেখানোর জন্য users কালেকশন থেকে আনা
+  
   const usersCol = getUsersCollection();
   const userIds = Array.from(
     new Set(orders.map((o: any) => String(o.userId)).filter(Boolean))
@@ -144,7 +140,90 @@ const getAdminTransactions = async (paymentStatus?: string) => {
   });
 };
 
+const getManagerOverview = async (managerId: string) => {
+  const [totalProducts, orderStats] = await Promise.all([
+    Product.countDocuments({ storeManagerId: managerId }),
+    Order.aggregate([
+      {
+        $match: {
+          $or: [
+            { storeManagerId: managerId },
+            { 'items.storeManagerId': managerId },
+          ],
+        },
+      },
+      {
+        $group: {
+          _id: null,
+          totalOrders: { $sum: 1 },
+          pendingOrders: {
+            $sum: { $cond: [{ $eq: ['$orderStatus', 'pending'] }, 1, 0] },
+          },
+          deliveredOrders: {
+            $sum: { $cond: [{ $eq: ['$orderStatus', 'delivered'] }, 1, 0] },
+          },
+          totalRevenue: {
+            $sum: {
+              $cond: [{ $eq: ['$paymentStatus', 'paid'] }, '$totalAmount', 0],
+            },
+          },
+        },
+      },
+    ]),
+  ]);
+
+  const stats = orderStats[0] || {
+    totalOrders: 0,
+    pendingOrders: 0,
+    deliveredOrders: 0,
+    totalRevenue: 0,
+  };
+
+  return {
+    totalProducts,
+    totalOrders: stats.totalOrders,
+    pendingOrders: stats.pendingOrders,
+    deliveredOrders: stats.deliveredOrders,
+    totalRevenue: stats.totalRevenue,
+  };
+};
+
+const getCustomerOverview = async (customerId: string) => {
+  const orderStats = await Order.aggregate([
+    { $match: { userId: customerId } },
+    {
+      $group: {
+        _id: null,
+        totalOrders: { $sum: 1 },
+        pendingOrders: {
+          $sum: { $cond: [{ $eq: ['$orderStatus', 'pending'] }, 1, 0] },
+        },
+        deliveredOrders: {
+          $sum: { $cond: [{ $eq: ['$orderStatus', 'delivered'] }, 1, 0] },
+        },
+        totalSpent: {
+          $sum: {
+            $cond: [{ $eq: ['$paymentStatus', 'paid'] }, '$totalAmount', 0],
+          },
+        },
+      },
+    },
+  ]);
+
+  const stats = orderStats[0] || {
+    totalOrders: 0,
+    pendingOrders: 0,
+    deliveredOrders: 0,
+    totalSpent: 0,
+  };
+
+  return stats;
+};
+
+
 export const DashboardService = {
   getAdminOverview,
   getAdminTransactions,
+  getManagerOverview,
+  getCustomerOverview
 };

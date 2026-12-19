@@ -35,8 +35,49 @@ const getAdminTransactions = async (req: Request, res: Response) => {
     });
   }
 };
+const getManagerOverview = async (req: Request, res: Response) => {
+  try {
+    const managerId = req.user?.id;
+    if (!managerId) {
+      return res.status(401).json({ success: false, message: 'Unauthorized' });
+    }
+    const data = await DashboardService.getManagerOverview(managerId);
+    return res.status(200).json({
+      success: true,
+      message: 'Store manager overview retrieved successfully',
+      data,
+    });
+  } catch (error: any) {
+    return res.status(500).json({
+      success: false,
+      message: error.message || 'Failed to retrieve manager overview',
+    });
+  }
+};
+
+const getCustomerOverview = async (req: Request, res: Response) => {
+  try {
+    const customerId = req.user?.id;
+    if (!customerId) {
+      return res.status(401).json({ success: false, message: 'Unauthorized' });
+    }
+    const data = await DashboardService.getCustomerOverview(customerId);
+    return res.status(200).json({
+      success: true,
+      message: 'Customer overview retrieved successfully',
+      data,
+    });
+  } catch (error: any) {
+    return res.status(500).json({
+      success: false,
+      message: error.message || 'Failed to retrieve customer overview',
+    });
+  }
+};
 
 export const DashboardController = {
   getAdminOverview,
   getAdminTransactions,
+  getManagerOverview,
+  getCustomerOverview
 };
