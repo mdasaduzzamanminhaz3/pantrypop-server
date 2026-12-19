@@ -141,14 +141,42 @@ const getAdminTransactions = async (paymentStatus?: string) => {
 };
 
 const getManagerOverview = async (managerId: string) => {
-  const [totalProducts, orderStats] = await Promise.all([
-    Product.countDocuments({ storeManagerId: managerId }),
+  const [productStats, orderStats] = await Promise.all([
+    Product.aggregate([
+      {
+        $match: {
+          $or: [{ createdBy: managerId }, { storeManagerId: managerId }],
+        },
+      },
+      {
+        $group: {
+          _id: null,
+          totalProducts: { $sum: 1 },
+          availableProducts: {
+            $sum: { $cond: [{ $gt: ['$stock', 0] }, 1, 0] },
+          },
+          lowStockProducts: {
+            $sum: {
+              $cond: [
+                { $and: [{ $gt: ['$stock', 0] }, { $lte: ['$stock', 10] }] },
+                1,
+                0,
+              ],
+            },
+          },
+          outOfStockProducts: {
+            $sum: { $cond: [{ $eq: ['$stock', 0] }, 1, 0] },
+          },
+        },
+      },
+    ]),
+
     Order.aggregate([
       {
         $match: {
           $or: [
-            { storeManagerId: managerId },
-            { 'items.storeManagerId': managerId },
+            { storeOwnerId: managerId },
+            { 'items.storeOwnerId': managerId },
           ],
         },
       },
@@ -159,10 +187,10 @@ const getManagerOverview = async (managerId: string) => {
           pendingOrders: {
             $sum: { $cond: [{ $eq: ['$orderStatus', 'pending'] }, 1, 0] },
           },
-          deliveredOrders: {
+          completedOrders: {
             $sum: { $cond: [{ $eq: ['$orderStatus', 'delivered'] }, 1, 0] },
           },
-          totalRevenue: {
+          totalSales: {
             $sum: {
               $cond: [{ $eq: ['$paymentStatus', 'paid'] }, '$totalAmount', 0],
             },
@@ -172,52 +200,87 @@ const getManagerOverview = async (managerId: string) => {
     ]),
   ]);
 
-  const stats = orderStats[0] || {
+  const pStats = productStats[0] || {
+    totalProducts: 0,
+    availableProducts: 0,
+    lowStockProducts: 0,
+    outOfStockProducts: 0,
+  };
+
+  const oStats = orderStats[0] || {
     totalOrders: 0,
     pendingOrders: 0,
-    deliveredOrders: 0,
-    totalRevenue: 0,
+    completedOrders: 0,
+    totalSales: 0,
   };
 
   return {
-    totalProducts,
-    totalOrders: stats.totalOrders,
-    pendingOrders: stats.pendingOrders,
-    deliveredOrders: stats.deliveredOrders,
-    totalRevenue: stats.totalRevenue,
+    totalProducts: pStats.totalProducts,
+    availableProducts: pStats.availableProducts,
+    lowStockProducts: pStats.lowStockProducts,
+    outOfStockProducts: pStats.outOfStockProducts,
+    totalOrders: oStats.totalOrders,
+    pendingOrders: oStats.pendingOrders,
+    completedOrders: oStats.completedOrders,
+    totalSales: oStats.totalSales,
   };
 };
 
 const getCustomerOverview = async (customerId: string) => {
-  const orderStats = await Order.aggregate([
-    { $match: { userId: customerId } },
-    {
-      $group: {
-        _id: null,
-        totalOrders: { $sum: 1 },
-        pendingOrders: {
-          $sum: { $cond: [{ $eq: ['$orderStatus', 'pending'] }, 1, 0] },
-        },
-        deliveredOrders: {
-          $sum: { $cond: [{ $eq: ['$orderStatus', 'delivered'] }, 1, 0] },
-        },
-        totalSpent: {
-          $sum: {
-            $cond: [{ $eq: ['$paymentStatus', 'paid'] }, '$totalAmount', 0],
+  const [orderStats, recentOrders] = await Promise.all([
+    Order.aggregate([
+      { $match: { userId: customerId } },
+      {
+        $group: {
+          _id: null,
+          totalOrders: { $sum: 1 },
+          pendingOrders: {
+            $sum: { $cond: [{ $eq: ['$orderStatus', 'pending'] }, 1, 0] },
+          },
+          completedOrders: {
+            $sum: { $cond: [{ $eq: ['$orderStatus', 'delivered'] }, 1, 0] },
+          },
+          cancelledOrders: {
+            $sum: {
+              $cond: [
+                { $in: ['$orderStatus', ['cancelled', 'canceled']] },
+                1,
+                0,
+              ],
+            },
+          },
+          totalSpent: {
+            $sum: {
+              $cond: [{ $eq: ['$paymentStatus', 'paid'] }, '$totalAmount', 0],
+            },
           },
         },
       },
-    },
+    ]),
+
+    Order.find({ userId: customerId })
+      .sort({ createdAt: -1 })
+      .limit(5)
+      .select('_id totalAmount paymentStatus orderStatus createdAt')
+      .lean(),
   ]);
 
   const stats = orderStats[0] || {
     totalOrders: 0,
     pendingOrders: 0,
-    deliveredOrders: 0,
+    completedOrders: 0,
+    cancelledOrders: 0,
     totalSpent: 0,
   };
 
-  return stats;
+  return {
+    totalOrders: stats.totalOrders,
+    pendingOrders: stats.pendingOrders,
+    completedOrders: stats.completedOrders,
+    cancelledOrders: stats.cancelledOrders,
+    totalSpent: stats.totalSpent,
+    recentOrders,
+  };
 };
 
 

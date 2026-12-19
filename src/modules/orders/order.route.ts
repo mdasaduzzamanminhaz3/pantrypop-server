@@ -40,6 +40,11 @@ router.patch(
   requireAuth('customer', 'admin'),
   OrderController.mockPayment
 );
+router.patch(
+  '/:id/cancel',
+  requireAuth('customer', 'store_manager', 'admin'),
+  OrderController.cancelOrder
+);
 
 export const OrderRouters = router;
 export default router;
