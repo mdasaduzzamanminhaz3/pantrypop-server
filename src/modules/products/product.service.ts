@@ -41,12 +41,19 @@ const getAllProducts = async (query: Record<string, unknown> & ProductQueryParam
   }
 
   if (typeof query.category === 'string' && query.category.trim()) {
-    filter.category = query.category.trim();
+    filter.category = {
+      $regex: `^${query.category.trim()}$`,
+      $options: 'i',
+    };
   }
 
   if (typeof query.storeName === 'string' && query.storeName.trim()) {
-    filter.storeName = query.storeName.trim();
+    filter.storeName = {
+      $regex: `^${query.storeName.trim()}$`,
+      $options: 'i',
+    };
   }
+
 
   if (query.minPrice !== undefined || query.maxPrice !== undefined) {
     const priceFilter: Record<string, number> = {};
@@ -62,6 +69,8 @@ const getAllProducts = async (query: Record<string, unknown> & ProductQueryParam
   }
 
   const sortMap: Record<string, Record<string, SortOrder>> = {
+    price: { price: 1 },
+    '-price': { price: -1 },
     price_asc: { price: 1 },
     price_desc: { price: -1 },
     newest: { createdAt: -1 },
