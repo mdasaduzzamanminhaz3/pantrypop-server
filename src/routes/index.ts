@@ -5,6 +5,7 @@ import { OrderRouters } from '../modules/orders/order.route.js';
 import { userRoutes } from '../modules/users/user.route.js';
 import { dashboardRoutes } from '../modules/dashboard/dashboard.route.js';
 import { paymentRouter } from '../modules/payments/payment.routes.js';
+import { StoreRouters } from '../modules/stores/store.routes.js';
 const router = Router();
 
 const moduleRoutes = [
@@ -32,6 +33,10 @@ const moduleRoutes = [
   path: '/payments',
   route: paymentRouter,
 },
+{
+  path:'/stores',
+  route:StoreRouters,
+}
 ];
 
 moduleRoutes.forEach((route) => {
