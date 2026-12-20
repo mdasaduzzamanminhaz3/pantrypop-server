@@ -4,7 +4,7 @@ import { CartController } from './cart.controller.js';
 
 const router = Router();
 
-router.use(requireAuth('customer', 'store_manager', 'admin'));
+router.use(requireAuth('customer'));
 
 router.get('/', CartController.getMyCart);
 router.post('/items', CartController.addToCart);

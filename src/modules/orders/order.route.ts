@@ -6,13 +6,13 @@ const router = Router();
 
 router.post(
   '/checkout',
-  requireAuth('customer', 'store_manager', 'admin'),
+  requireAuth('customer'),
   OrderController.checkout
 );
 
 router.get(
   '/my-orders',
-  requireAuth('customer', 'store_manager', 'admin'),
+  requireAuth('customer'),
   OrderController.getMyOrders
 );
 
@@ -37,9 +37,10 @@ router.patch(
 // Mock payment endpoint
 router.patch(
   '/:id/mock-payment',
-  requireAuth('customer', 'admin'),
+  requireAuth('customer'),
   OrderController.mockPayment
 );
+
 router.patch(
   '/:id/cancel',
   requireAuth('customer', 'store_manager', 'admin'),
