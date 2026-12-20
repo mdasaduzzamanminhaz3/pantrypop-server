@@ -183,6 +183,36 @@ const mockPaymentUpdate = async (orderId, paymentStatus, user) => {
     await order.save();
     return order;
 };
+const cancelOrder = async (orderId, user) => {
+    if (!Types.ObjectId.isValid(orderId)) {
+        throw new Error('INVALID_ORDER_ID');
+    }
+    const order = await Order.findById(orderId);
+    if (!order) {
+        throw new Error('ORDER_NOT_FOUND');
+    }
+    const isOwner = order.userId === user.id;
+    const isStoreManagerOfOrder = order.items.some((item) => item.storeOwnerId === user.id);
+    if (user.role !== 'admin' && !isOwner && !isStoreManagerOfOrder) {
+        throw new Error('FORBIDDEN');
+    }
+    if (order.orderStatus === 'cancelled') {
+        throw new Error('ALREADY_CANCELLED');
+    }
+    if (order.orderStatus === 'delivered') {
+        throw new Error('ORDER_NOT_CANCELLABLE');
+    }
+    order.orderStatus = 'cancelled';
+    if (order.paymentStatus === 'pending') {
+        order.paymentStatus = 'cancelled';
+    }
+    await order.save();
+    await Promise.all(order.items.map((item) => Product.findByIdAndUpdate(item.product, {
+        $inc: { stock: item.quantity },
+    })));
+    const [enriched] = await attachUserDetails([order]);
+    return enriched;
+};
 export const OrderService = {
     createOrderFromCart,
     getMyOrders,
@@ -190,4 +220,5 @@ export const OrderService = {
     getOrderById,
     updateOrderStatus,
     mockPaymentUpdate,
+    cancelOrder
 };

@@ -9,5 +9,6 @@ router.get('/:id', requireAuth('customer', 'store_manager', 'admin'), OrderContr
 router.patch('/:id/status', requireAuth('store_manager', 'admin'), OrderController.updateOrderStatus);
 // Mock payment endpoint
 router.patch('/:id/mock-payment', requireAuth('customer', 'admin'), OrderController.mockPayment);
+router.patch('/:id/cancel', requireAuth('customer', 'store_manager', 'admin'), OrderController.cancelOrder);
 export const OrderRouters = router;
 export default router;

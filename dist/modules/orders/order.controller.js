@@ -20,6 +20,11 @@ const handleKnownError = (error, res) => {
         INVALID_ORDER_ID: { status: 400, message: 'Invalid order ID' },
         ORDER_NOT_FOUND: { status: 404, message: 'Order not found' },
         FORBIDDEN: { status: 403, message: 'Forbidden: You do not have access to this order' },
+        ALREADY_CANCELLED: { status: 400, message: 'Order is already cancelled' },
+        ORDER_NOT_CANCELLABLE: {
+            status: 400,
+            message: 'Delivered orders cannot be cancelled',
+        },
     };
     const matched = map[error.message];
     if (!matched)
@@ -121,6 +126,22 @@ const mockPayment = async (req, res, next) => {
         next(error);
     }
 };
+const cancelOrder = async (req, res, next) => {
+    try {
+        const id = getSingleParam(req.params.id);
+        const order = await OrderService.cancelOrder(id, req.user);
+        res.status(200).json({
+            success: true,
+            message: 'Order cancelled successfully',
+            data: order,
+        });
+    }
+    catch (error) {
+        if (handleKnownError(error, res))
+            return;
+        next(error);
+    }
+};
 export const OrderController = {
     checkout,
     getMyOrders,
@@ -128,4 +149,5 @@ export const OrderController = {
     getOrderById,
     updateOrderStatus,
     mockPayment,
+    cancelOrder,
 };
