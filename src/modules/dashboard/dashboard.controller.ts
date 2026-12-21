@@ -16,25 +16,49 @@ const getAdminOverview = async (_req: Request, res: Response) => {
     });
   }
 };
-
 const getAdminTransactions = async (req: Request, res: Response) => {
   try {
-    const rawStatus = req.query.paymentStatus;
-    const paymentStatus = typeof rawStatus === 'string' ? rawStatus : undefined;
+    const { paymentStatus, search, page, limit } = req.query;
 
-    const data = await DashboardService.getAdminTransactions(paymentStatus);
-    return res.status(200).json({
+    const result = await DashboardService.getAdminTransactions({
+      paymentStatus: typeof paymentStatus === 'string' ? paymentStatus : undefined,
+      search: typeof search === 'string' ? search : undefined,
+      page: typeof page === 'string' ? Number(page) : 1,
+      limit: typeof limit === 'string' ? Number(limit) : 10,
+    });
+
+    res.status(200).json({
       success: true,
-      message: 'Transactions retrieved successfully',
-      data,
+      data: result.transactions,
+      pagination: result.pagination,
+      summary: result.summary,
     });
   } catch (error: any) {
-    return res.status(500).json({
+    res.status(500).json({
       success: false,
-      message: error.message || 'Failed to retrieve transactions',
+      message: error?.message || 'Failed to fetch transactions',
     });
   }
 };
+
+// const getAdminTransactions = async (req: Request, res: Response) => {
+//   try {
+//     const rawStatus = req.query.paymentStatus;
+//     const paymentStatus = typeof rawStatus === 'string' ? rawStatus : undefined;
+
+//     const data = await DashboardService.getAdminTransactions(paymentStatus);
+//     return res.status(200).json({
+//       success: true,
+//       message: 'Transactions retrieved successfully',
+//       data,
+//     });
+//   } catch (error: any) {
+//     return res.status(500).json({
+//       success: false,
+//       message: error.message || 'Failed to retrieve transactions',
+//     });
+//   }
+// };
 const getManagerOverview = async (req: Request, res: Response) => {
   try {
     const managerId = req.user?.id;

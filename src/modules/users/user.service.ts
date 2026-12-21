@@ -14,19 +14,58 @@ const getMyProfile = async (userId: string) => {
     ? { $or: [{ id: userId }, { _id: new Types.ObjectId(userId) }] }
     : { id: userId };
 
-  return usersCol.findOne(query, {
-    projection: { name: 1, email: 1, image: 1, role: 1, isActive: 1, createdAt: 1 },
+  const user: any = await usersCol.findOne(query, {
+    projection: {
+      name: 1,
+      email: 1,
+      image: 1,
+      role: 1,
+      phone: 1,
+      address: 1,
+      city: 1,
+      storeName: 1,
+      isActive: 1,
+      createdAt: 1,
+    },
   });
+
+  if (!user) return null;
+
+  // Store Manager-er users collection-e storeName na thakle Product theke fallback
+  if (user.role === 'store_manager' && !user.storeName) {
+    const product = await Product.findOne({
+      $or: [{ createdBy: String(user.id || user._id) }, { storeManagerId: String(user.id || user._id) }],
+      storeName: { $exists: true, $ne: '' },
+    }).select('storeName');
+
+    if (product?.storeName) {
+      user.storeName = product.storeName;
+    }
+  }
+
+  return user;
 };
 
 const updateMyProfile = async (
   userId: string,
-  payload: { name?: string; image?: string }
+  payload: {
+    name?: string;
+    image?: string;
+    phone?: string;
+    address?: string;
+    city?: string;
+    storeName?: string;
+  }
 ) => {
   const usersCol = getUsersCollection();
   const updateData: Record<string, any> = { updatedAt: new Date() };
+
   if (payload.name?.trim()) updateData.name = payload.name.trim();
   if (payload.image !== undefined) updateData.image = payload.image;
+  if (payload.phone !== undefined) updateData.phone = payload.phone.trim();
+  if (payload.address !== undefined) updateData.address = payload.address.trim();
+  if (payload.city !== undefined) updateData.city = payload.city.trim();
+  if (payload.storeName !== undefined) updateData.storeName = payload.storeName.trim();
 
   const query = Types.ObjectId.isValid(userId)
     ? { $or: [{ id: userId }, { _id: new Types.ObjectId(userId) }] }

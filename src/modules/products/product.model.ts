@@ -9,9 +9,10 @@ export interface IProduct extends Document {
   discountPrice?: number | null;
   stock: number;
   image: string;
+  images: string[];
   storeName: string;
   storeId?: mongoose.Types.ObjectId | null;
-   createdBy: string;
+  createdBy: string;
   isFeatured: boolean;
   createdAt: Date;
   updatedAt: Date;
@@ -27,6 +28,7 @@ const productSchema = new Schema<IProduct>(
     discountPrice: { type: Number, default: null, min: 0 },
     stock: { type: Number, required: true, min: 0, default: 0 },
     image: { type: String, required: true },
+    images: { type: [String], default: [] },
     storeName: { type: String, required: true, trim: true },
     storeId: { type: Schema.Types.ObjectId, ref: 'Store', default: null },
     createdBy: { type: String, required: true, index: true },

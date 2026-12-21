@@ -20,8 +20,33 @@ interface RequestUser {
   role?: string;
 }
 
+const normalizeImages = (
+  images?: string[] | null,
+  fallbackImage?: string | null
+): string[] => {
+  const cleaned = Array.isArray(images)
+    ? images.map((u) => (typeof u === 'string' ? u.trim() : '')).filter(Boolean)
+    : [];
+
+  if (cleaned.length > 0) return cleaned;
+  if (typeof fallbackImage === 'string' && fallbackImage.trim()) {
+    return [fallbackImage.trim()];
+  }
+  return [];
+};
+
 const createProduct = async (payload: Partial<IProduct>) => {
-  return await Product.create(payload);
+  const normalizedImages = normalizeImages(payload.images, payload.image);
+  const coverImage =
+    typeof payload.image === 'string' && payload.image.trim()
+      ? payload.image.trim()
+      : normalizedImages[0];
+
+  return await Product.create({
+    ...payload,
+    ...(coverImage ? { image: coverImage } : {}),
+    images: normalizedImages,
+  });
 };
 
 const getAllProducts = async (query: Record<string, unknown> & ProductQueryParams) => {
@@ -53,7 +78,6 @@ const getAllProducts = async (query: Record<string, unknown> & ProductQueryParam
       $options: 'i',
     };
   }
-
 
   if (query.minPrice !== undefined || query.maxPrice !== undefined) {
     const priceFilter: Record<string, number> = {};
@@ -112,7 +136,23 @@ const updateProduct = async (
     return 'FORBIDDEN';
   }
 
-  return await Product.findByIdAndUpdate(id, payload, {
+  const updatePayload: Partial<IProduct> = { ...payload };
+  const hasImages = Object.prototype.hasOwnProperty.call(payload, 'images');
+  const hasImage = Object.prototype.hasOwnProperty.call(payload, 'image');
+
+  if (hasImages || hasImage) {
+    const normalizedImages = normalizeImages(
+      hasImages ? payload.images : existing.images,
+      hasImage ? payload.image : existing.image
+    );
+    updatePayload.images = normalizedImages;
+    updatePayload.image =
+      typeof payload.image === 'string' && payload.image.trim()
+        ? payload.image.trim()
+        : normalizedImages[0] || existing.image;
+  }
+
+  return await Product.findByIdAndUpdate(id, updatePayload, {
     new: true,
     runValidators: true,
   });

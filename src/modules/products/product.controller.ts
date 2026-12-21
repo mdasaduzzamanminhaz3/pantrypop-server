@@ -1,11 +1,36 @@
 import { Request, Response, NextFunction } from 'express';
 import { ProductService } from './product.service.js';
 
+const MAX_IMAGES = 5;
+
 const getSingleParam = (value: string | string[] | undefined): string => {
   if (Array.isArray(value)) {
     return value[0] ?? '';
   }
   return value ?? '';
+};
+
+const normalizeImagesPayload = (body: Record<string, any>) => {
+  const rawImages = Array.isArray(body.images)
+    ? body.images
+        .map((u: unknown) => (typeof u === 'string' ? u.trim() : ''))
+        .filter(Boolean)
+        .slice(0, MAX_IMAGES)
+    : [];
+
+  const mainImage =
+    typeof body.image === 'string' && body.image.trim()
+      ? body.image.trim()
+      : rawImages[0] || '';
+
+  const images =
+    rawImages.length > 0 ? rawImages : mainImage ? [mainImage] : [];
+
+  return {
+    ...body,
+    ...(mainImage ? { image: mainImage } : {}),
+    images,
+  };
 };
 
 const createProduct = async (req: Request, res: Response, next: NextFunction) => {
@@ -19,10 +44,10 @@ const createProduct = async (req: Request, res: Response, next: NextFunction) =>
       return;
     }
 
-    const payload = {
+    const payload = normalizeImagesPayload({
       ...req.body,
       createdBy: user.id,
-    };
+    });
 
     const product = await ProductService.createProduct(payload);
     res.status(201).json({
@@ -82,7 +107,15 @@ const updateProduct = async (req: Request, res: Response, next: NextFunction) =>
     }
 
     const id = getSingleParam(req.params.id);
-    const result = await ProductService.updateProduct(id, req.body, user);
+    const hasImageFields =
+      Object.prototype.hasOwnProperty.call(req.body, 'image') ||
+      Object.prototype.hasOwnProperty.call(req.body, 'images');
+
+    const updatePayload = hasImageFields
+      ? normalizeImagesPayload(req.body)
+      : req.body;
+
+    const result = await ProductService.updateProduct(id, updatePayload, user);
 
     if (result === 'FORBIDDEN') {
       res.status(403).json({
