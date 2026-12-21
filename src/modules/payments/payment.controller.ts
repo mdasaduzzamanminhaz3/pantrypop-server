@@ -35,4 +35,30 @@ export const PaymentController = {
       return res.status(400).send(`Webhook Error: ${msg}`);
     }
   },
+
+async confirm(req: Request, res: Response, next: NextFunction) {
+  try {
+    const { orderId, paymentIntentId } = req.body;
+    if (!orderId || !paymentIntentId) {
+      return res.status(400).json({
+        success: false,
+        message: 'orderId and paymentIntentId are required',
+      });
+    }
+
+    const order = await PaymentService.confirmPayment(
+      req.user!.id,
+      orderId,
+      paymentIntentId
+    );
+    return res.status(200).json({
+      success: true,
+      message: 'Payment confirmed',
+      data: order,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
 };
