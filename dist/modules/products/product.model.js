@@ -8,6 +8,7 @@ const productSchema = new Schema({
     discountPrice: { type: Number, default: null, min: 0 },
     stock: { type: Number, required: true, min: 0, default: 0 },
     image: { type: String, required: true },
+    images: { type: [String], default: [] },
     storeName: { type: String, required: true, trim: true },
     storeId: { type: Schema.Types.ObjectId, ref: 'Store', default: null },
     createdBy: { type: String, required: true, index: true },

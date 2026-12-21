@@ -25,6 +25,10 @@ const handleKnownError = (error, res) => {
             status: 400,
             message: 'Delivered orders cannot be cancelled',
         },
+        INVALID_ORDER_STATUS: {
+            status: 400,
+            message: 'Invalid order status value',
+        },
     };
     const matched = map[error.message];
     if (!matched)

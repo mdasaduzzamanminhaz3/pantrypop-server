@@ -28,8 +28,15 @@ const updateMyProfile = async (req, res) => {
         if (!userId) {
             return res.status(401).json({ success: false, message: 'Unauthorized' });
         }
-        const { name, image } = req.body;
-        const updated = await UserService.updateMyProfile(userId, { name, image });
+        const { name, image, photoURL, phone, address, city, storeName } = req.body;
+        const updated = await UserService.updateMyProfile(userId, {
+            name,
+            image: image ?? photoURL, // frontend image ba photoURL jeitai pathak kaj korbe
+            phone,
+            address,
+            city,
+            storeName,
+        });
         return res.status(200).json({
             success: true,
             message: 'Profile updated successfully',

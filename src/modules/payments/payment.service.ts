@@ -2,11 +2,10 @@ import Stripe from 'stripe';
 import { Order } from '../orders/order.model.js';
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY || '', {
-  apiVersion: '2025-02-24.acacia',
+  apiVersion: '2026-12-16.endive',
 });
 
 export const PaymentService = {
-
   async createPaymentIntent(userId: string, orderId: string) {
     if (!process.env.STRIPE_SECRET_KEY) {
       throw new Error('STRIPE_SECRET_KEY_MISSING');
@@ -89,8 +88,9 @@ export const PaymentService = {
           if (order.orderStatus === 'pending') {
             order.orderStatus = 'confirmed';
           }
-          (order as typeof order & { stripePaymentIntentId?: string }).stripePaymentIntentId =
-            intent.id;
+          (
+            order as typeof order & { stripePaymentIntentId?: string }
+          ).stripePaymentIntentId = intent.id;
           await order.save();
         }
       }
@@ -110,24 +110,29 @@ export const PaymentService = {
     return { received: true, type: event.type };
   },
 
-async confirmPayment(userId: string, orderId: string, paymentIntentId: string) {
-  const order = await Order.findById(orderId);
-  if (!order) throw new Error('ORDER_NOT_FOUND');
-  if (String(order.userId) !== String(userId)) throw new Error('FORBIDDEN');
+  async confirmPayment(
+    userId: string,
+    orderId: string,
+    paymentIntentId: string
+  ) {
+    const order = await Order.findById(orderId);
+    if (!order) throw new Error('ORDER_NOT_FOUND');
+    if (String(order.userId) !== String(userId)) throw new Error('FORBIDDEN');
 
-  const intent = await stripe.paymentIntents.retrieve(paymentIntentId);
-  if (intent.status !== 'succeeded') {
-    throw new Error('PAYMENT_NOT_SUCCEEDED');
-  }
+    const intent = await stripe.paymentIntents.retrieve(paymentIntentId);
+    if (intent.status !== 'succeeded') {
+      throw new Error('PAYMENT_NOT_SUCCEEDED');
+    }
 
-  order.paymentStatus = 'paid';
-  if (order.orderStatus === 'pending') {
-    order.orderStatus = 'confirmed';
-  }
-  (order as typeof order & { stripePaymentIntentId?: string }).stripePaymentIntentId =
-    intent.id;
-  await order.save();
+    order.paymentStatus = 'paid';
+    if (order.orderStatus === 'pending') {
+      order.orderStatus = 'confirmed';
+    }
+    (
+      order as typeof order & { stripePaymentIntentId?: string }
+    ).stripePaymentIntentId = intent.id;
+    await order.save();
 
-  return order;
-}
+    return order;
+  },
 };

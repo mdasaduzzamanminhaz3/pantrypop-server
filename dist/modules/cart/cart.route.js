@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { requireAuth } from '../../middlewares/auth.js';
 import { CartController } from './cart.controller.js';
 const router = Router();
-router.use(requireAuth('customer', 'store_manager', 'admin'));
+router.use(requireAuth('customer'));
 router.get('/', CartController.getMyCart);
 router.post('/items', CartController.addToCart);
 router.patch('/items/:productId', CartController.updateCartItem);

@@ -1,6 +1,25 @@
 import { Product } from './product.model.js';
+const normalizeImages = (images, fallbackImage) => {
+    const cleaned = Array.isArray(images)
+        ? images.map((u) => (typeof u === 'string' ? u.trim() : '')).filter(Boolean)
+        : [];
+    if (cleaned.length > 0)
+        return cleaned;
+    if (typeof fallbackImage === 'string' && fallbackImage.trim()) {
+        return [fallbackImage.trim()];
+    }
+    return [];
+};
 const createProduct = async (payload) => {
-    return await Product.create(payload);
+    const normalizedImages = normalizeImages(payload.images, payload.image);
+    const coverImage = typeof payload.image === 'string' && payload.image.trim()
+        ? payload.image.trim()
+        : normalizedImages[0];
+    return await Product.create({
+        ...payload,
+        ...(coverImage ? { image: coverImage } : {}),
+        images: normalizedImages,
+    });
 };
 const getAllProducts = async (query) => {
     const page = Math.max(Number(query.page) || 1, 1);
@@ -72,7 +91,18 @@ const updateProduct = async (id, payload, user) => {
     if (user.role !== 'admin' && existing.createdBy !== user.id) {
         return 'FORBIDDEN';
     }
-    return await Product.findByIdAndUpdate(id, payload, {
+    const updatePayload = { ...payload };
+    const hasImages = Object.prototype.hasOwnProperty.call(payload, 'images');
+    const hasImage = Object.prototype.hasOwnProperty.call(payload, 'image');
+    if (hasImages || hasImage) {
+        const normalizedImages = normalizeImages(hasImages ? payload.images : existing.images, hasImage ? payload.image : existing.image);
+        updatePayload.images = normalizedImages;
+        updatePayload.image =
+            typeof payload.image === 'string' && payload.image.trim()
+                ? payload.image.trim()
+                : normalizedImages[0] || existing.image;
+    }
+    return await Product.findByIdAndUpdate(id, updatePayload, {
         new: true,
         runValidators: true,
     });

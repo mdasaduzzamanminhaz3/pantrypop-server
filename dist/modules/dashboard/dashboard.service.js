@@ -1,4 +1,4 @@
-import mongoose, { Types } from 'mongoose';
+import mongoose from 'mongoose';
 import { Order } from '../orders/order.model.js';
 import { Product } from '../products/product.model.js';
 const getUsersCollection = () => {
@@ -70,45 +70,72 @@ const getAdminOverview = async () => {
         totalRevenue: stats.totalRevenue,
     };
 };
-const getAdminTransactions = async (paymentStatus) => {
-    const filter = {};
-    if (paymentStatus && paymentStatus !== 'all') {
-        filter.paymentStatus = paymentStatus;
+const getAdminTransactions = async (params = {}) => {
+    const page = Math.max(1, Number(params.page) || 1);
+    const limit = Math.min(100, Math.max(1, Number(params.limit) || 10));
+    const skip = (page - 1) * limit;
+    const matchStage = {};
+    if (params.paymentStatus && params.paymentStatus !== 'all') {
+        matchStage.paymentStatus = params.paymentStatus.toLowerCase();
     }
-    const orders = await Order.find(filter)
-        .sort({ createdAt: -1 })
-        .select('_id userId totalAmount paymentStatus transactionId orderStatus createdAt')
-        .lean();
-    if (orders.length === 0)
-        return [];
-    const usersCol = getUsersCollection();
-    const userIds = Array.from(new Set(orders.map((o) => String(o.userId)).filter(Boolean)));
-    const objectIds = userIds
-        .filter((id) => Types.ObjectId.isValid(id))
-        .map((id) => new Types.ObjectId(id));
-    const users = await usersCol
-        .find({ $or: [{ id: { $in: userIds } }, { _id: { $in: objectIds } }] }, { projection: { id: 1, name: 1, email: 1 } })
-        .toArray();
-    const userMap = new Map();
-    users.forEach((u) => {
-        userMap.set(String(u._id), u);
-        if (u.id)
-            userMap.set(String(u.id), u);
+    const pipeline = [];
+    if (Object.keys(matchStage).length > 0) {
+        pipeline.push({ $match: matchStage });
+    }
+    pipeline.push({
+        $addFields: {
+            amount: { $ifNull: ['$amount', '$totalAmount', 0] },
+            customerName: { $ifNull: ['$customerName', '$deliveryAddress.fullName', 'Customer'] },
+            customerEmail: { $ifNull: ['$customerEmail', ''] },
+        },
     });
-    return orders.map((order) => {
-        const customer = userMap.get(String(order.userId)) || null;
-        return {
-            orderId: order._id,
-            transactionId: order.transactionId || null,
-            customer: customer
-                ? { _id: customer._id, name: customer.name, email: customer.email }
-                : null,
-            amount: order.totalAmount,
-            paymentStatus: order.paymentStatus,
-            orderStatus: order.orderStatus,
-            createdAt: order.createdAt,
-        };
+    if (params.search && params.search.trim()) {
+        const regex = new RegExp(params.search.trim(), 'i');
+        pipeline.push({
+            $match: {
+                $or: [
+                    { orderNumber: regex },
+                    { transactionId: regex },
+                    { customerName: regex },
+                    { customerEmail: regex },
+                    { storeName: regex },
+                ],
+            },
+        });
+    }
+    pipeline.push({ $sort: { createdAt: -1 } }, {
+        $facet: {
+            transactions: [{ $skip: skip }, { $limit: limit }],
+            meta: [
+                {
+                    $group: {
+                        _id: null,
+                        total: { $sum: 1 },
+                        totalVolume: { $sum: '$amount' },
+                    },
+                },
+            ],
+        },
     });
+    const [result] = await Order.aggregate(pipeline); // বা Transaction model
+    const transactions = result?.transactions ?? [];
+    const total = result?.meta?.[0]?.total ?? 0;
+    const totalVolume = result?.meta?.[0]?.totalVolume ?? 0;
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+    return {
+        transactions,
+        pagination: {
+            page,
+            limit,
+            total,
+            totalPages,
+            hasPrevPage: page > 1,
+            hasNextPage: page < totalPages,
+        },
+        summary: {
+            totalVolume,
+        },
+    };
 };
 const getManagerOverview = async (managerId) => {
     const [productStats, orderStats] = await Promise.all([

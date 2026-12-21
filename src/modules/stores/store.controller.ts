@@ -1,14 +1,12 @@
 import { Request, Response, NextFunction } from 'express';
-import { Product } from '../products/product.model.js'; // tomar actual path match koro
+import { Product } from '../products/product.model.js';
 
 export const StoreController = {
-  // Manager shudhu nijer toiri kora / assigned store-er products pabe
   async getMyStoreProducts(req: Request, res: Response, next: NextFunction) {
     try {
       const userId = req.user!.id;
       const userRole = req.user!.role;
 
-      // Admin hole shob product, manager hole shudhu tar nijer product
       const filter =
         userRole === 'admin'
           ? {}
@@ -28,7 +26,7 @@ export const StoreController = {
         data: products,
       });
     } catch (err) {
-      next(err);
+      return next(err);
     }
   },
 };

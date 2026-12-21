@@ -1,4 +1,3 @@
-// payment.controller.ts
 import { Request, Response, NextFunction } from 'express';
 import { PaymentService } from './payment.service.js';
 
@@ -7,17 +6,22 @@ export const PaymentController = {
     try {
       const { orderId } = req.body;
       if (!orderId) {
-        return res.status(400).json({ success: false, message: 'orderId is required' });
+        return res
+          .status(400)
+          .json({ success: false, message: 'orderId is required' });
       }
 
-      const data = await PaymentService.createPaymentIntent(req.user!.id, orderId);
+      const data = await PaymentService.createPaymentIntent(
+        req.user!.id,
+        orderId
+      );
       return res.status(200).json({
         success: true,
         message: 'Payment intent created',
         data,
       });
     } catch (err) {
-      next(err);
+      return next(err);
     }
   },
 
@@ -28,7 +32,10 @@ export const PaymentController = {
     }
 
     try {
-      const result = await PaymentService.handleWebhook(req.body as Buffer, signature);
+      const result = await PaymentService.handleWebhook(
+        req.body as Buffer,
+        signature
+      );
       return res.status(200).json(result);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Webhook error';
@@ -36,29 +43,28 @@ export const PaymentController = {
     }
   },
 
-async confirm(req: Request, res: Response, next: NextFunction) {
-  try {
-    const { orderId, paymentIntentId } = req.body;
-    if (!orderId || !paymentIntentId) {
-      return res.status(400).json({
-        success: false,
-        message: 'orderId and paymentIntentId are required',
+  async confirm(req: Request, res: Response, next: NextFunction) {
+    try {
+      const { orderId, paymentIntentId } = req.body;
+      if (!orderId || !paymentIntentId) {
+        return res.status(400).json({
+          success: false,
+          message: 'orderId and paymentIntentId are required',
+        });
+      }
+
+      const order = await PaymentService.confirmPayment(
+        req.user!.id,
+        orderId,
+        paymentIntentId
+      );
+      return res.status(200).json({
+        success: true,
+        message: 'Payment confirmed',
+        data: order,
       });
+    } catch (err) {
+      return next(err);
     }
-
-    const order = await PaymentService.confirmPayment(
-      req.user!.id,
-      orderId,
-      paymentIntentId
-    );
-    return res.status(200).json({
-      success: true,
-      message: 'Payment confirmed',
-      data: order,
-    });
-  } catch (err) {
-    next(err);
-  }
-}
-
+  },
 };
