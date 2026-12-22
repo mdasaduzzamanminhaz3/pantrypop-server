@@ -66,6 +66,29 @@ const createAuthInstance = () => {
   emailAndPassword: {
     enabled: true,
     minPasswordLength: 6,
+    // Sends the reset link by email when RESEND_API_KEY is configured.
+    // Without it, the link is logged on the server so the flow can still
+    // be tested locally; set RESEND_API_KEY + EMAIL_FROM in production.
+    sendResetPassword: async ({ user, url }) => {
+      const apiKey = process.env.RESEND_API_KEY;
+      if (!apiKey) {
+        console.log(`[auth] Password reset link for ${user.email}: ${url}`);
+        return;
+      }
+      await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          from: process.env.EMAIL_FROM || 'PantryPop <onboarding@resend.dev>',
+          to: user.email,
+          subject: 'Reset your PantryPop password',
+          html: `<p>Hi ${user.name || 'there'},</p><p>Click the link below to reset your PantryPop password. The link expires in 1 hour.</p><p><a href="${url}">Reset password</a></p><p>If you did not request this, you can ignore this email.</p>`,
+        }),
+      });
+    },
   },
   socialProviders: {
     google: {
