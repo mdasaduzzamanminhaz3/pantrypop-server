@@ -1,7 +1,7 @@
 import express, { Application, Request, Response, NextFunction } from 'express';
 import cors from 'cors';
 import { toNodeHandler } from 'better-auth/node';
-import { auth } from './auth.js';
+import { getAuth } from './auth.js';
 import router from './routes/index.js';
 import globalErrorHandler from './middlewares/globalErrorHandler.js';
 import { PaymentController } from './modules/payments/payment.controller.js';
@@ -29,7 +29,14 @@ app.use(async (_req: Request, _res: Response, next: NextFunction) => {
   }
 });
 
-app.all('/api/auth/*splat', toNodeHandler(auth));
+app.all('/api/auth/*splat', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const auth = await getAuth();
+    await toNodeHandler(auth)(req, res);
+  } catch (error) {
+    next(error);
+  }
+});
 
 app.post(
   '/api/v1/payments/webhook',

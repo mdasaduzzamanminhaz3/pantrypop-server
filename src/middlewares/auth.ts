@@ -1,6 +1,6 @@
 import { NextFunction, Request, Response } from 'express';
 import { fromNodeHeaders } from 'better-auth/node';
-import { auth } from '../auth.js';
+import { getAuth } from '../auth.js';
 
 export type UserRole = 'customer' | 'store_manager' | 'admin';
 
@@ -24,6 +24,7 @@ export const requireAuth = (...allowedRoles: UserRole[]) => {
     next: NextFunction
   ): Promise<void> => {
     try {
+      const auth = await getAuth();
       const session = await auth.api.getSession({
         headers: fromNodeHeaders(req.headers),
       });

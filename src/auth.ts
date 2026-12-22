@@ -11,11 +11,24 @@ if (!mongoUri) {
   throw new Error('DATABASE_URL or MONGODB_URI is missing in .env');
 }
 
-const client = new MongoClient(mongoUri);
-const db = client.db('pantrypop');
+// Serverless instances each create their own pool, and this app runs two
+// clients (Mongoose + Better Auth). Keep pools small so concurrent Vercel
+// instances do not exhaust the Atlas connection limit, which previously
+// caused server-selection timeouts and a permanently closed topology
+// ("MongoTopologyClosedError: Topology is closed") that made Google
+// sign-in fail with HTTP 500 until the instance restarted.
+const createAuthInstance = () => {
+  const client = new MongoClient(mongoUri, {
+    maxPoolSize: 5,
+    minPoolSize: 0,
+    maxIdleTimeMS: 10000,
+    serverSelectionTimeoutMS: 10000,
+    connectTimeoutMS: 10000,
+  });
+  const db = client.db('pantrypop');
 
-export const auth = betterAuth({
-  database: mongodbAdapter(db, { client }),
+  const auth = betterAuth({
+    database: mongodbAdapter(db, { client }),
   // Auth requests are proxied through the frontend (Next.js rewrites
   // /api/* to this server), so the public auth origin is the frontend
   // domain. Google's redirect URI is therefore
@@ -99,4 +112,51 @@ export const auth = betterAuth({
       },
     }),
   ],
-});
+  });
+
+  return { auth, client };
+};
+
+type AuthInstance = ReturnType<typeof createAuthInstance>;
+
+const globalForAuth = globalThis as typeof globalThis & {
+  _authInstance?: AuthInstance;
+  _authLastVerifiedAt?: number;
+};
+
+if (!globalForAuth._authInstance) {
+  globalForAuth._authInstance = createAuthInstance();
+}
+
+export const auth = globalForAuth._authInstance.auth;
+
+// A MongoClient whose topology has closed can never reconnect; the only
+// recovery is a fresh client (and a fresh Better Auth instance, so its
+// adapter retries index creation). Verify the connection periodically
+// and rebuild the instance when it is no longer usable.
+export const getAuth = async (): Promise<AuthInstance['auth']> => {
+  const instance = globalForAuth._authInstance as AuthInstance;
+  const lastVerifiedAt = globalForAuth._authLastVerifiedAt ?? 0;
+
+  if (Date.now() - lastVerifiedAt < 30000) {
+    return instance.auth;
+  }
+
+  try {
+    await instance.client.db('pantrypop').command({ ping: 1 });
+    globalForAuth._authLastVerifiedAt = Date.now();
+    return instance.auth;
+  } catch (error) {
+    console.error(
+      'Better Auth MongoDB connection is unusable, recreating it:',
+      error
+    );
+    await instance.client.close(true).catch(() => undefined);
+    const fresh = createAuthInstance();
+    globalForAuth._authInstance = fresh;
+    await fresh.client.connect();
+    await fresh.client.db('pantrypop').command({ ping: 1 });
+    globalForAuth._authLastVerifiedAt = Date.now();
+    return fresh.auth;
+  }
+};

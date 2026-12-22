@@ -31,6 +31,10 @@ const connectDB = async (): Promise<typeof mongoose> => {
       dbName: 'pantrypop',
       bufferCommands: false,
       serverSelectionTimeoutMS: 10000,
+      // Small pool per serverless instance; see src/auth.ts.
+      maxPoolSize: 5,
+      minPoolSize: 0,
+      maxIdleTimeMS: 10000,
     });
   }
 
