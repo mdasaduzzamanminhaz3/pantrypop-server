@@ -6,6 +6,15 @@ import dotenv from 'dotenv';
 
 dotenv.config();
 
+// Vercel does not guarantee NODE_ENV=production inside functions (and a
+// NODE_ENV env var can override it), so also treat Vercel production
+// deployments as production. Relying on NODE_ENV alone made baseURL fall
+// back to BETTER_AUTH_URL (the backend domain), so Google redirected to
+// the backend while the state cookie was set on the frontend domain.
+const isProduction =
+  process.env.NODE_ENV === 'production' ||
+  process.env.VERCEL_ENV === 'production';
+
 const mongoUri = process.env.DATABASE_URL || process.env.MONGODB_URI;
 if (!mongoUri) {
   throw new Error('DATABASE_URL or MONGODB_URI is missing in .env');
@@ -36,7 +45,7 @@ const createAuthInstance = () => {
   // state/session cookies are first-party there. Using the backend
   // domain here causes "state_mismatch" after Google account selection.
   baseURL:
-    process.env.NODE_ENV === 'production'
+    isProduction
       ? 'https://pantrypop-client.vercel.app'
       : process.env.BETTER_AUTH_URL || 'http://localhost:3000',
   trustedOrigins: [
@@ -49,7 +58,7 @@ const createAuthInstance = () => {
     // Cookies are first-party on the frontend domain (proxied), so Lax
     // is correct and safer than SameSite=None.
     defaultCookieAttributes:
-      process.env.NODE_ENV === 'production'
+      isProduction
         ? { sameSite: 'lax' as const, secure: true, httpOnly: true }
         : { sameSite: 'lax' as const, httpOnly: true },
   },
