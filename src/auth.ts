@@ -16,11 +16,30 @@ const db = client.db('pantrypop');
 
 export const auth = betterAuth({
   database: mongodbAdapter(db, { client }),
-  baseURL: process.env.BETTER_AUTH_URL || 'http://localhost:8000',
+  // Auth requests are proxied through the frontend (Next.js rewrites
+  // /api/* to this server), so the public auth origin is the frontend
+  // domain. Google's redirect URI is therefore
+  // https://pantrypop-client.vercel.app/api/auth/callback/google and the
+  // state/session cookies are first-party there. Using the backend
+  // domain here causes "state_mismatch" after Google account selection.
+  baseURL:
+    process.env.NODE_ENV === 'production'
+      ? 'https://pantrypop-client.vercel.app'
+      : process.env.BETTER_AUTH_URL || 'http://localhost:3000',
   trustedOrigins: [
     process.env.CLIENT_URL || 'http://localhost:3000',
+    'https://pantrypop-client.vercel.app',
+    'http://localhost:3000',
     'http://localhost:8000',
   ],
+  advanced: {
+    // Cookies are first-party on the frontend domain (proxied), so Lax
+    // is correct and safer than SameSite=None.
+    defaultCookieAttributes:
+      process.env.NODE_ENV === 'production'
+        ? { sameSite: 'lax' as const, secure: true, httpOnly: true }
+        : { sameSite: 'lax' as const, httpOnly: true },
+  },
   secret: process.env.BETTER_AUTH_SECRET,
   emailAndPassword: {
     enabled: true,
