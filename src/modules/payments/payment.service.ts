@@ -86,7 +86,7 @@ export const PaymentService = {
         if (order && order.orderStatus !== 'cancelled') {
           order.paymentStatus = 'paid';
           if (order.orderStatus === 'pending') {
-            order.orderStatus = 'confirmed';
+            order.orderStatus = 'processing';
           }
           (
             order as typeof order & { stripePaymentIntentId?: string }
@@ -126,7 +126,7 @@ export const PaymentService = {
 
     order.paymentStatus = 'paid';
     if (order.orderStatus === 'pending') {
-      order.orderStatus = 'confirmed';
+      order.orderStatus = 'processing';
     }
     (
       order as typeof order & { stripePaymentIntentId?: string }

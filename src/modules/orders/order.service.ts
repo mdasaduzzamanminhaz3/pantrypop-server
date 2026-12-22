@@ -248,7 +248,7 @@ const mockPaymentUpdate = async (
 
   order.paymentStatus = paymentStatus;
   if (paymentStatus === 'paid') {
-    order.orderStatus = 'confirmed';
+    order.orderStatus = 'processing';
   } else if (paymentStatus === 'cancelled') {
     order.orderStatus = 'cancelled';
   }

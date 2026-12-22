@@ -4,6 +4,10 @@ export type PaymentMethod = 'cod' | 'sslcommerz' | 'stripe';
 export type PaymentStatus = 'pending' | 'paid' | 'failed' | 'cancelled';
 export type OrderStatus =
   | 'pending'
+  | 'processing'
+  | 'ready_for_delivery'
+  | 'out_for_delivery'
+  // Legacy values kept so older orders still validate
   | 'confirmed'
   | 'shipped'
   | 'delivered'
@@ -88,7 +92,17 @@ const orderSchema = new Schema<IOrder>(
     },
     orderStatus: {
       type: String,
-      enum: ['pending', 'confirmed', 'shipped', 'delivered', 'cancelled'],
+      enum: [
+        'pending',
+        'processing',
+        'ready_for_delivery',
+        'out_for_delivery',
+        'delivered',
+        'cancelled',
+        // Legacy values kept so older orders still validate
+        'confirmed',
+        'shipped',
+      ],
       default: 'pending',
     },
     transactionId: { type: String, required: true, unique: true },
