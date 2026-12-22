@@ -1,4 +1,4 @@
-import express, { Application, Request, Response } from 'express';
+import express, { Application, Request, Response, NextFunction } from 'express';
 import cors from 'cors';
 import { toNodeHandler } from 'better-auth/node';
 import { auth } from './auth.js';
@@ -6,6 +6,7 @@ import router from './routes/index.js';
 import globalErrorHandler from './middlewares/globalErrorHandler.js';
 import { PaymentController } from './modules/payments/payment.controller.js';
 import { paymentRouter } from './modules/payments/payment.routes.js';
+import connectDB from './config/db.js';
 
 const app: Application = express();
 
@@ -15,6 +16,18 @@ app.use(
     credentials: true,
   })
 );
+
+// Vercel uses src/app.ts as the entrypoint, so server.ts (and its
+// connectDB call) never runs there. Connect before handling requests;
+// connectDB caches the connection across invocations.
+app.use(async (_req: Request, _res: Response, next: NextFunction) => {
+  try {
+    await connectDB();
+    next();
+  } catch (error) {
+    next(error);
+  }
+});
 
 app.all('/api/auth/*splat', toNodeHandler(auth));
 
